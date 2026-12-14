@@ -1,0 +1,12 @@
+  def discount(self, price, quantity):
+        """Beregn rabatten for et antal varer med den givne stykpris."""
+        # Heltalsdivision tæller kun fulde grupper, så overskydende varer
+        # uden for tilbuddets rammer betales til fuld pris.
+        groups = quantity // self.group_size
+        return groups * (self.free_items * price + self.amount_off)
+
+        # Skriv rabatten umiddelbart efter varen, og træk den fra subtotalen.
+        discount = item.discount(quantity)
+        if discount > 0:
+            subtotal -= discount
+            lines.append(f"{'  ' + item.offer.label[:18]:<20}{-discount:>14.2f}")
