@@ -40,7 +40,7 @@ class GroceryItem:
         return self.price * self.quantity
 
     def discount(self, quantity):
-        """Beregn varens rabat for et antal. Giver 0, hvis der ikke er tilbud."""
+        """Beregn varens rabat for et antal. Giver 0 uden et tilbud."""
         if self.offer is None:
             return 0
         return self.offer.discount(self.price, quantity)
@@ -58,7 +58,7 @@ class Cart:
         self.items[item] = self.items.get(item, 0) + 1
 
     def remove(self, item):
-        """Fjern en af varen, og slet den fra kurven, hvis antallet bliver 0."""
+        """Fjern en af varen, og slet den, hvis antallet bliver 0."""
         if item not in self.items:
             return
 
@@ -69,8 +69,10 @@ class Cart:
 
     def total(self):
         """Beregn den samlede pris for alle varer i kurven efter rabat."""
-        return sum(item.price * quantity - item.discount(quantity)
-                   for item, quantity in self.items.items())
+        # Afrund til hele ører, så et præcist kontantbeløb bliver godkendt.
+        total = sum(item.price * quantity - item.discount(quantity)
+                    for item, quantity in self.items.items())
+        return round(total, 2)
 
     def clear(self):
         """Fjern alle varer fra kurven."""
@@ -99,13 +101,15 @@ def make_receipt(items, tax_rate=0.25):
     for item, quantity in items.items():
         line_total = item.price * quantity
         subtotal += line_total
-        lines.append(f"{item.name[:16]:<16}{quantity:>6}{format_amount(line_total):>12}")
+        lines.append(f"{item.name[:16]:<16}{quantity:>6}"
+                     f"{format_amount(line_total):>12}")
 
         # Skriv rabatten lige efter varen, og træk den fra subtotalen.
         discount = item.discount(quantity)
         if discount > 0:
             subtotal -= discount
-            lines.append(f"{'  ' + item.offer.label[:18]:<20}{format_amount(-discount):>14}")
+            lines.append(f"{'  ' + item.offer.label[:18]:<20}"
+                         f"{format_amount(-discount):>14}")
 
     # Find momsen i subtotalen, og afslut kvitteringen med total og moms.
     # Subtotalen er inkl. moms, så vi dividerer med (1 + momssatsen).
@@ -122,6 +126,8 @@ pygame.display.set_caption("Selvbetjeningskasse")
 
 font = pygame.font.Font(None, 28)
 small_font = pygame.font.Font(None, 22)
+# Kvitteringen bruger en skrifttype med lige brede tegn, så kolonnerne passer.
+receipt_font = pygame.font.SysFont("consolas,couriernew,dejavusansmono", 17)
 clock = pygame.time.Clock()
 
 # Opret butikkens faste udvalg af varer.
@@ -132,7 +138,8 @@ products = [
     GroceryItem("Oksekød", 84.95),
     GroceryItem("Slik", 20.00),
     GroceryItem("Pringles", 15.00),
-    GroceryItem("Faxe Kondi", 23.00, offer=Offer("2 stk. -5 kr.", 2, amount_off=5)),
+    GroceryItem("Faxe Kondi", 23.00,
+                offer=Offer("2 stk. -5 kr.", 2, amount_off=5)),
     GroceryItem("Mælk", 13.00),
     GroceryItem("Agurk", 10.00),
     GroceryItem("Kondomer", 30.00),
@@ -235,9 +242,9 @@ def main():
                     payment_error = ""
                 elif event.unicode.isdigit() or (
                     # Tillad tal og et decimaltegn. Komma gemmes som punktum.
-                    event.unicode in (".", ",") and "." not in cash_input and "," not in cash_input
+                    event.unicode in (".", ",") and "." not in cash_input
                 ):
-                    cash_input += "." if event.unicode == "," else event.unicode
+                    cash_input += event.unicode.replace(",", ".")
                     payment_error = ""
 
             # Håndter klik på kvittering, betaling, varer og kurvens knapper.
@@ -251,7 +258,8 @@ def main():
                 # Vælg betalingsmetode, eller styr kontantbetalingen.
                 elif payment_mode:
                     if payment_mode == "choose":
-                        # Kontant åbner beløbsfeltet. Kort og MobilePay betaler med det samme.
+                        # Kontant åbner beløbsfeltet.
+                        # Kort og MobilePay betaler med det samme.
                         if cash_button.collidepoint(position):
                             payment_mode = "cash"
                             cash_input = ""
@@ -294,7 +302,8 @@ def main():
 
         # Ryd skærmen, og tegn overskrifterne.
         screen.fill((245, 245, 245))
-        screen.blit(font.render("Selvbetjeningskasse", True, (0, 0, 0)), (30, 25))
+        screen.blit(font.render("Selvbetjeningskasse", True, (0, 0, 0)),
+                    (30, 25))
         screen.blit(font.render("Varer", True, (0, 0, 0)), (30, 105))
         screen.blit(font.render("Din kurv", True, (0, 0, 0)), (590, 105))
 
@@ -306,21 +315,24 @@ def main():
             # Tegn først varens navn og så prisen inde i knappen.
             screen.blit(small_font.render(product.name, True, (0, 0, 0)),
                         (button.x + 10, button.y + 10))
-            screen.blit(small_font.render(f"{format_amount(product.price)} kr.",
-                                          True, (0, 100, 0)),
+            price_text = f"{format_amount(product.price)} kr."
+            screen.blit(small_font.render(price_text, True, (0, 100, 0)),
                         (button.x + 10, button.y + 40))
             # Vis tilbuddet ved siden af prisen, hvis varen har et.
             if product.offer:
-                screen.blit(small_font.render(product.offer.label, True, (200, 0, 0)),
-                            (button.x + 120, button.y + 40))
+                offer_text = small_font.render(product.offer.label, True,
+                                               (200, 0, 0))
+                screen.blit(offer_text, (button.x + 120, button.y + 40))
 
         # Tegn kurvens varer, antal, priser og plus- og minusknapper.
         row = 0
         for product, quantity in cart.items.items():
             # Hver vare får sin egen række med antal, plus og minus.
             y = 200 + row * 35
-            screen.blit(small_font.render(product.name, True, (0, 0, 0)), (590, y))
-            screen.blit(small_font.render(str(quantity), True, (0, 0, 0)), (1022, y + 2))
+            screen.blit(small_font.render(product.name, True, (0, 0, 0)),
+                        (590, y))
+            screen.blit(small_font.render(str(quantity), True, (0, 0, 0)),
+                        (1022, y + 2))
             # Prisen vises efter rabat, så den passer med totalen.
             line_price = product.price * quantity - product.discount(quantity)
             screen.blit(small_font.render(f"{format_amount(line_price)} kr.",
@@ -355,10 +367,14 @@ def main():
             panel = pygame.Rect(275, 160, 550, 420)
             pygame.draw.rect(screen, (255, 255, 255), panel)
             pygame.draw.rect(screen, (50, 50, 50), panel, 3)
-            heading = "Vælg betalingsmetode" if payment_mode == "choose" else "Indtast kontantbeløb"
+            if payment_mode == "choose":
+                heading = "Vælg betalingsmetode"
+            else:
+                heading = "Indtast kontantbeløb"
             screen.blit(font.render(heading, True, (0, 0, 0)), (320, 205))
-            screen.blit(small_font.render(f"Til betaling: {format_amount(cart.total())} kr.",
-                                          True, (0, 0, 0)), (320, 245))
+            total_text = f"Til betaling: {format_amount(cart.total())} kr."
+            screen.blit(small_font.render(total_text, True, (0, 0, 0)),
+                        (320, 245))
 
             if payment_mode == "choose":
                 # Tegn en knap for hver betalingsmetode og en til at annullere.
@@ -376,10 +392,12 @@ def main():
                 # Kontantbeløbet skrives på tastaturet og vises i vinduet.
                 # Det gemmes med punktum, men vises med dansk komma.
                 shown_input = cash_input.replace(".", ",")
-                screen.blit(small_font.render(f"Modtaget kontant: {shown_input} kr.",
-                                              True, (0, 0, 0)), (320, 300))
-                screen.blit(small_font.render("Indtast beløbet, og tryk på Enter.",
-                                              True, (0, 0, 0)), (320, 340))
+                cash_text = f"Modtaget kontant: {shown_input} kr."
+                screen.blit(small_font.render(cash_text, True, (0, 0, 0)),
+                            (320, 300))
+                help_text = "Indtast beløbet, og tryk på Enter."
+                screen.blit(small_font.render(help_text, True, (0, 0, 0)),
+                            (320, 340))
                 for button, label in (
                     (cash_confirm_button, "Betal"),
                     (cash_cancel_button, "Tilbage"),
@@ -390,7 +408,9 @@ def main():
                     screen.blit(text, text.get_rect(center=button.center))
 
             if payment_error:
-                screen.blit(small_font.render(payment_error, True, (180, 0, 0)), (320, 465))
+                error_text = small_font.render(payment_error, True,
+                                               (180, 0, 0))
+                screen.blit(error_text, (320, 465))
 
         # Vis kvitteringen, indtil brugeren lukker den.
         if receipt_visible:
@@ -399,12 +419,13 @@ def main():
             pygame.draw.rect(screen, (50, 50, 50), panel, 3)
             for index, line in enumerate(receipt_lines):
                 # Placer hver linje under den forrige.
-                screen.blit(small_font.render(line, True, (0, 0, 0)),
-                            (365, 135 + index * 27))
+                screen.blit(receipt_font.render(line, True, (0, 0, 0)),
+                            (365, 125 + index * 22))
             pygame.draw.rect(screen, (225, 235, 225), receipt_close_button)
             pygame.draw.rect(screen, (70, 70, 70), receipt_close_button, 1)
             text = small_font.render("Luk kvittering", True, (0, 0, 0))
-            screen.blit(text, text.get_rect(center=receipt_close_button.center))
+            screen.blit(text,
+                        text.get_rect(center=receipt_close_button.center))
 
         # Opdater vinduet, og begræns programmet til 60 billeder i sekundet.
         pygame.display.flip()
